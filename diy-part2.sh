@@ -31,6 +31,9 @@ CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
 CONFIG_PACKAGE_luci-app-mtwifi-cfg=y
 CONFIG_PACKAGE_luci-app-turboacc-mtk=y
+CONFIG_PACKAGE_kmod-mediatek_hnat=y
+CONFIG_MTK_WHNAT_SUPPORT=m
+CONFIG_WED_HW_RRO_SUPPORT=y
 EOF
 
 make defconfig

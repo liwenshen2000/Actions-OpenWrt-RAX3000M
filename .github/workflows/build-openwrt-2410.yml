@@ -51,6 +51,21 @@ jobs:
     - name: Install feeds
       run: cd openwrt && ./scripts/feeds install -a
 
+    - name: Host prerequisites check
+      run: |
+        . /etc/os-release; echo "runner: $PRETTY_NAME"
+        command -v install || true
+        ls -l /usr/bin/install || true
+        install --version 2>&1 | head -3 || true
+        if ! install --version 2>/dev/null | grep -q GNU; then
+          echo "GNU install not usable, repairing coreutils"
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y --reinstall coreutils
+          hash -r
+          install --version 2>&1 | head -3 || true
+        fi
+        install --version | grep -q GNU
+
     - name: Select target from defconfig
       run: |
         cd openwrt

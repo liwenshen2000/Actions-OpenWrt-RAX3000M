@@ -42,13 +42,12 @@ jobs:
       run: |
         sudo pkill -9 -f unattended-upgrade 2>/dev/null || true
         sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock
-        sudo timeout 60 docker image prune --all --force || true
-        sudo -E timeout 300 apt-get -o Acquire::Retries=3 update || true
-        PKGS="ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool lrzsz msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev genisoimage"
-        sudo -E timeout 1800 apt-get -y -o DPkg::Lock::Timeout=30 -o Acquire::Retries=5 install $PKGS || {
+        sudo -E timeout 300 apt-get -o Acquire::Retries=5 update || true
+        PKGS="build-essential bison flex gawk gettext libncurses-dev libssl-dev zlib1g-dev libelf-dev libgmp3-dev libmpfr-dev libmpc-dev libltdl-dev libreadline-dev device-tree-compiler swig python3 python3-setuptools python3-pyelftools python3-dev rsync unzip file wget curl git patch diffutils cpio bc xxd squashfs-tools xz-utils zstd"
+        sudo -E timeout 900 apt-get -y -o DPkg::Lock::Timeout=30 -o Acquire::Retries=5 install $PKGS || {
           echo "install failed, retry once"
           sleep 10
-          sudo -E timeout 900 apt-get -y -o DPkg::Lock::Timeout=60 install $PKGS
+          sudo -E timeout 600 apt-get -y -o DPkg::Lock::Timeout=60 install $PKGS
         }
         sudo -E apt-get -y clean || true
         sudo timedatectl set-timezone "$TZ"

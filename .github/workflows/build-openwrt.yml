@@ -24,6 +24,8 @@ on:
 env:
   REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-mtwifi
   REPO_BRANCH: openwrt-24.10-6.6
+  # 上游 HEAD（c377f2a9）的 HNAT 重构会导致 mtk_eth_soc.c 编译失败，固定到其父提交
+  REPO_COMMIT: 711843c0f6ef70ea97b22308b30405fa2bd21c18
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   TZ: Asia/Shanghai
@@ -78,6 +80,7 @@ jobs:
       run: |
         df -hT $PWD
         git clone $REPO_URL -b $REPO_BRANCH openwrt
+        if [ -n "$REPO_COMMIT" ]; then git -C openwrt checkout "$REPO_COMMIT"; fi
         ln -sf /workdir/openwrt $GITHUB_WORKSPACE/openwrt
 
     - name: Load custom feeds

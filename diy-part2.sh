@@ -31,12 +31,17 @@ CONFIG_PACKAGE_luci=y
 CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
 CONFIG_PACKAGE_luci-app-mtwifi-cfg=y
 CONFIG_PACKAGE_luci-app-turboacc-mtk=y
+CONFIG_PACKAGE_kmod-mt_wifi=y
 CONFIG_PACKAGE_kmod-mediatek_hnat=y
 CONFIG_MTK_WHNAT_SUPPORT=m
 CONFIG_WED_HW_RRO_SUPPORT=y
 EOF
 
 make defconfig
+
+# 无线驱动与 HNAT 是编译必需项，缺失会直接失败，这里提前拦截
+grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
+grep -q '^CONFIG_PACKAGE_kmod-mediatek_hnat=y' .config || { echo "kmod-mediatek_hnat not enabled"; exit 1; }
 
 echo "--- resolved config ---"
 grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|ARCH_PACKAGES|DEVICE_mediatek)' .config

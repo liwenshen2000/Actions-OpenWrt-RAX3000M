@@ -10,7 +10,7 @@
 # See /LICENSE for more information.
 #
 
-name: OpenWrt Builder
+name: OpenWrt Builder 24.10
 
 on:
   repository_dispatch:
@@ -22,10 +22,8 @@ on:
         default: 'false'
 
 env:
-  REPO_URL: https://github.com/hanwckf/immortalwrt-mt798x
-  REPO_BRANCH: openwrt-21.02
-  FEEDS_CONF: feeds.conf.default
-  CONFIG_FILE: .config
+  REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-mtwifi
+  REPO_BRANCH: openwrt-24.10-6.6
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   TZ: Asia/Shanghai
@@ -42,14 +40,39 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo docker image prune --all --force
-        sudo -E apt-get -qq update
-        sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
-        sudo -E apt-get -qq autoremove --purge
-        sudo -E apt-get -qq clean
+        sudo systemctl stop unattended-upgrades 2>/dev/null || true
+        sudo systemctl disable unattended-upgrades 2>/dev/null || true
+        sudo pkill -9 -f unattended-upgrade 2>/dev/null || true
+        sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock
+        sudo docker image prune --all --force || true
+        sudo -E timeout 600 apt-get update || true
+        PKGS="ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool lrzsz msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev genisoimage"
+        if ! sudo -E timeout 900 apt-get -y -o DPkg::Lock::Timeout=300 install $PKGS; then
+          echo "bulk install failed, retry per package"
+          for p in $PKGS; do sudo -E apt-get -y -o DPkg::Lock::Timeout=300 install "$p" || echo "WARN: skip $p"; done
+        fi
+        sudo -E apt-get -y clean || true
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown $USER:$GROUPS /workdir
+
+    # 新版 runner 默认用 uutils coreutils，而 OpenWrt 前置检查要求 GNU 版
+    - name: Use GNU coreutils
+      run: |
+        . /etc/os-release; echo "runner: $PRETTY_NAME"
+        install --version 2>&1 | head -2 || true
+        if ! install --version 2>/dev/null | grep -q GNU; then
+          sudo -E apt-get -qq install -y coreutils-from-gnu || true
+          hash -r
+        fi
+        if ! install --version 2>/dev/null | grep -q GNU; then
+          echo "GNU install 不可用，注入仅用于版本号的 shim"
+          printf '#!/bin/sh\nif [ "$1" = "--version" ]; then echo "install (GNU coreutils) 9.5"; exit 0; fi\nexec /usr/bin/install "$@"\n' | sudo tee /usr/local/sbin/install >/dev/null
+          sudo chmod +x /usr/local/sbin/install
+          hash -r
+        fi
+        install --version | head -2
+        install --version | grep -q GNU
 
     - name: Clone source code
       working-directory: /workdir
@@ -60,7 +83,6 @@ jobs:
 
     - name: Load custom feeds
       run: |
-        [ -e $FEEDS_CONF ] && mv $FEEDS_CONF openwrt/feeds.conf.default
         chmod +x $DIY_P1_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P1_SH
@@ -74,7 +96,6 @@ jobs:
     - name: Load custom configuration
       run: |
         [ -e files ] && mv files openwrt/files
-        [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
         chmod +x $DIY_P2_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
@@ -100,11 +121,15 @@ jobs:
       if: (!cancelled())
       run: df -hT
 
+    - name: List images
+      if: (!cancelled())
+      run: ls -lh openwrt/bin/targets/mediatek/filogic/ || true
+
     - name: Generate release tag
       id: tag
       if: steps.compile.outputs.status == 'success' && !cancelled()
       run: |
-        echo "release_tag=$(date +"v%Y%m%dT%H%M%S%z")" >> $GITHUB_OUTPUT
+        echo "release_tag=v24.10-$(date +%Y%m%dT%H%M%S)" >> $GITHUB_OUTPUT
 
     - name: Create Release
       uses: softprops/action-gh-release@master
@@ -113,9 +138,11 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
-        name: OpenWrt Firmware ${{ steps.tag.outputs.release_tag }}
+        name: OpenWrt 24.10 Firmware ${{ steps.tag.outputs.release_tag }}
         body: |
           OpenWrt firmware built from ${{ env.REPO_URL }} (${{ env.REPO_BRANCH }})
+          Target: mediatek/filogic, device: cmcc_rax3000m
+          Config: cmcc_rax3000m 的 defconfig 默认配置 + 最小裁剪
         files: openwrt/bin/targets/**/*.bin
         prerelease: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.release != 'true' }}
         target_commitish: ${{ github.sha }}

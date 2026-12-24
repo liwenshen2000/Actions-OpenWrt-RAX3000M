@@ -133,7 +133,19 @@ make defconfig
 # 4) 关键项校验，避免把错误配置带进一小时后的编译
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
-if grep -q '^CONFIG_PACKAGE_kmod-mt7915e=y' .config; then echo "mt76 still enabled, conflicts with mtwifi"; exit 1; fi
+
+# mt76 与 mtwifi 互斥：强制关闭所有 mt76 内核包，再复核一次
+MT76_SYMS=$(grep -oE '^CONFIG_PACKAGE_kmod-mt[0-9a-zA-Z_-]*=y' .config | sed 's/^CONFIG_//; s/=y$//')
+if [ -n "$MT76_SYMS" ]; then
+	echo "disabling mt76 packages: $MT76_SYMS"
+	for s in $MT76_SYMS; do ./scripts/config -d "$s"; done
+	make defconfig
+fi
+if grep -qE '^CONFIG_PACKAGE_kmod-mt[0-9a-zA-Z_-]*=y' .config; then
+	echo "mt76 still enabled (conflicts with mtwifi):"
+	grep -E '^CONFIG_PACKAGE_kmod-mt[0-9a-zA-Z_-]*=y' .config
+	exit 1
+fi
 
 echo "--- resolved config ---"
 grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|ARCH_PACKAGES|DEVICE_mediatek)' .config

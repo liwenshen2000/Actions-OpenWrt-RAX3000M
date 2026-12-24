@@ -92,7 +92,6 @@ CONFIG_MTK_OFFCHANNEL_SCAN_FEATURE=y
 CONFIG_MTK_AIR_MONITOR=y
 CONFIG_MTK_SPECTRUM_SUPPORT=y
 CONFIG_MTK_ICAP_SUPPORT=y
-CONFIG_MTK_ATE_SUPPORT=y
 CONFIG_MTK_TPC_SUPPORT=y
 CONFIG_MTK_MGMT_TXPWR_CTRL=y
 CONFIG_MTK_ANTENNA_CONTROL_SUPPORT=y
@@ -120,6 +119,16 @@ CONFIG_MTK_CFG_SUPPORT_FALCON_SR=y
 CONFIG_MTK_CFG_SUPPORT_FALCON_TXCMD_DBG=y
 EOF
 
+# 2.1) 25.12 分支的 mt_wifi 源码(7.6.6.1)里没有定义 DCOC_IMAGE_SIZE /
+#      TXDPD_IMAGE1_SIZE / PRE_CAL_SIZE_ONE_CARD 等宏，但 config.in 里这几项
+#      默认是 y，一旦打开 eeprom.c、ee_flash.c、mt_testmode.c 必然编译失败，
+#      这里显式关掉（ATE 属于产测功能，关掉不影响正常路由）
+cat >> .config <<'EOF'
+# CONFIG_MTK_ATE_SUPPORT is not set
+# CONFIG_MTK_PRE_CAL_TRX_SET1_SUPPORT is not set
+# CONFIG_MTK_PRE_CAL_TRX_SET2_SUPPORT is not set
+EOF
+
 # 3) 设备默认配置不含 LuCI，补齐管理界面
 cat >> .config <<'EOF'
 CONFIG_PACKAGE_luci=y
@@ -133,6 +142,11 @@ make defconfig
 # 4) 关键项校验，避免把错误配置带进一小时后的编译
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
+if grep -qE '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT)=y' .config; then
+	echo "broken ate/pre-cal options still enabled (7.6.6.1 source lacks required macros):"
+	grep -E '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT)=y' .config
+	exit 1
+fi
 
 # mt76 与 mtwifi 互斥：直接关闭 .config 里的 mt76/mt79xx 系列（kmod-mt7981-firmware 也在 mt76 包里）
 sed -i -E 's/^CONFIG_(PACKAGE_kmod-mt(76|79)[0-9a-zA-Z_-]*)=y$/# CONFIG_\1 is not set/' .config

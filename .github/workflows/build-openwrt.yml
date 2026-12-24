@@ -143,6 +143,11 @@ jobs:
           OpenWrt firmware built from ${{ env.REPO_URL }} (${{ env.REPO_BRANCH }})
           Target: mediatek/filogic, device: cmcc_rax3000m
           Config: cmcc_rax3000m 的 defconfig 默认配置 + 最小裁剪
-        files: openwrt/bin/targets/**/*.bin
+        files: |
+          openwrt/bin/targets/**/*.bin
+          openwrt/bin/targets/**/*.itb
+          openwrt/bin/targets/**/*.fip
+          openwrt/bin/targets/**/sha256sums
+          openwrt/bin/targets/**/profiles.json
         prerelease: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.release != 'true' }}
         target_commitish: ${{ github.sha }}

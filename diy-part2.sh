@@ -158,6 +158,22 @@ do
 	grep -q 'INT wtbl_update_pwr_offset' "$SRC" || { echo "failed to add prototype to $SRC"; exit 1; }
 done
 
+# 2.4) 同类问题：这些文件用到 mt_fmac.h 里的枚举/函数（ENUM_AHDBUG_*、mtf_*），
+#      但都没有 include 那个头，GCC 下直接报 undeclared，这里统一补上
+for SRC in \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/embedded/sta/sta.c \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/embedded/common/cmm_data.c \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/embedded/mcu/andes_core.c \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/embedded/mcu/wifi_md_coex.c \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/chips/mt7981_dbg.c \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/chips/mt7986_dbg.c
+do
+	[ -f "$SRC" ] || continue
+	grep -q 'mt_fmac\.h' "$SRC" && continue
+	sed -i '0,/^#include "rt_config.h"/s//&\n#include "mac\/mac_mt\/fmac\/mt_fmac.h"/' "$SRC"
+	grep -q 'mt_fmac\.h' "$SRC" || { echo "failed to add mt_fmac.h include to $SRC"; exit 1; }
+done
+
 # 3) 设备默认配置不含 LuCI，补齐管理界面
 cat >> .config <<'EOF'
 CONFIG_PACKAGE_luci=y

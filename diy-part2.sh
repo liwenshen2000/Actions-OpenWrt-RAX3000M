@@ -134,16 +134,12 @@ make defconfig
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
 
-# mt76 与 mtwifi 互斥：强制关闭所有 mt76 内核包，再复核一次
-MT76_SYMS=$(grep -oE '^CONFIG_PACKAGE_kmod-mt[0-9a-zA-Z_-]*=y' .config | sed 's/^CONFIG_//; s/=y$//')
-if [ -n "$MT76_SYMS" ]; then
-	echo "disabling mt76 packages: $MT76_SYMS"
-	for s in $MT76_SYMS; do ./scripts/config -d "$s"; done
-	make defconfig
-fi
-if grep -qE '^CONFIG_PACKAGE_kmod-mt[0-9a-zA-Z_-]*=y' .config; then
-	echo "mt76 still enabled (conflicts with mtwifi):"
-	grep -E '^CONFIG_PACKAGE_kmod-mt[0-9a-zA-Z_-]*=y' .config
+# mt76 与 mtwifi 互斥：直接关闭 .config 里的 mt76/mt79xx 系列（kmod-mt7981-firmware 也在 mt76 包里）
+sed -i -E 's/^CONFIG_(PACKAGE_kmod-mt(76|79)[0-9a-zA-Z_-]*)=y$/# CONFIG_\1 is not set/' .config
+make defconfig
+if grep -qE '^CONFIG_PACKAGE_kmod-mt(76|79)[0-9a-zA-Z_-]*=y' .config; then
+	echo "mt76 packages still enabled (conflicts with mtwifi):"
+	grep -E '^CONFIG_PACKAGE_kmod-mt(76|79)[0-9a-zA-Z_-]*=y' .config
 	exit 1
 fi
 

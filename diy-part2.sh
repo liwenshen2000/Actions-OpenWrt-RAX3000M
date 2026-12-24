@@ -31,7 +31,6 @@ cat >> .config <<'EOF'
 CONFIG_PACKAGE_kmod-conninfra=y
 CONFIG_PACKAGE_kmod-mt_wifi=y
 CONFIG_PACKAGE_kmod-warp=y
-CONFIG_PACKAGE_kmod-mediatek_hnat=y
 CONFIG_CONNINFRA_AUTO_UP=y
 CONFIG_CONNINFRA_EMI_SUPPORT=y
 CONFIG_MTK_CHIP_MT7981=y
@@ -132,10 +131,9 @@ make defconfig
 
 # 4) 关键项校验，避免把错误配置带进一小时后的编译
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
-grep -q '^CONFIG_PACKAGE_kmod-mediatek_hnat=y' .config || { echo "kmod-mediatek_hnat not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
 
 echo "--- resolved config ---"
 grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|ARCH_PACKAGES|DEVICE_mediatek)' .config
 grep -E '^CONFIG_PACKAGE_luci(-app-mtwifi-cfg|-app-turboacc-mtk|-i18n-base-zh-cn)?=' .config
-grep -E '^CONFIG_(MTK_CHIP_MT7981|MTK_CONNINFRA_APSOC|PACKAGE_kmod-mt_wifi|PACKAGE_kmod-mediatek_hnat)=' .config
+grep -E '^CONFIG_(MTK_CHIP_MT7981|MTK_CONNINFRA_APSOC|PACKAGE_kmod-mt_wifi|PACKAGE_kmod-warp)=' .config

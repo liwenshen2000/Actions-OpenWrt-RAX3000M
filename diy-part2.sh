@@ -133,10 +133,30 @@ EOF
 #      等默认严格项卡住（24.10 用的 GCC 13 只当 warning），例如 ap_cfg.c 里的
 #      wtbl_update_pwr_offset 只在 mt_fmac.h 中声明。这里把这类“老代码”告警降级，
 #      函数本身在 mac/mt_fmac.c 里有实现（MT7981 编译块带 -DMT_FMAC）
-MTK_AP_MAKE=package/mtk/drivers/mt_wifi/src/mt_wifi/os/linux/Makefile.mt_wifi_ap
-if [ -f "$MTK_AP_MAKE" ] && ! grep -q 'Wno-error=implicit-function-declaration' "$MTK_AP_MAKE"; then
-	printf '\nEXTRA_CFLAGS += -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=return-mismatch -Wno-error=declaration-missing-parameter-type\n' >> "$MTK_AP_MAKE"
-fi
+#      注意：kbuild 实际编译的是 mt_wifi_ap/Makefile，os/linux 下那份不会被引用
+SOFT_CFLAGS='-Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=return-mismatch -Wno-error=declaration-missing-parameter-type'
+for MK in \
+	package/mtk/drivers/mt_wifi/src/mt_wifi_ap/Makefile \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/os/linux/Makefile.mt_wifi_ap
+do
+	[ -f "$MK" ] || continue
+	grep -q 'Wno-error=implicit-function-declaration' "$MK" && continue
+	printf '\nEXTRA_CFLAGS += %s\n' "$SOFT_CFLAGS" >> "$MK"
+	grep -q 'Wno-error=implicit-function-declaration' "$MK" || { echo "failed to patch $MK"; exit 1; }
+done
+
+# 2.3) 更直接的一处修复：ap_cfg.c / cmm_cfg.c 调用了 wtbl_update_pwr_offset，
+#      但只有 mt_fmac.h 里声明它，而这两个文件没 include 那个头。这里补上原型，
+#      实现位于 mac/mt_fmac.c（MT7981 编译块带 -DMT_FMAC）
+for SRC in \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/embedded/ap/ap_cfg.c \
+	package/mtk/drivers/mt_wifi/src/mt_wifi/embedded/common/cmm_cfg.c
+do
+	[ -f "$SRC" ] || continue
+	grep -q 'INT wtbl_update_pwr_offset' "$SRC" && continue
+	sed -i '0,/^#include "rt_config.h"/s//#include "rt_config.h"\n\n#ifdef MGMT_TXPWR_CTRL\nINT wtbl_update_pwr_offset(struct _RTMP_ADAPTER *pAd, struct wifi_dev *wdev);\n#endif/' "$SRC"
+	grep -q 'INT wtbl_update_pwr_offset' "$SRC" || { echo "failed to add prototype to $SRC"; exit 1; }
+done
 
 # 3) 设备默认配置不含 LuCI，补齐管理界面
 cat >> .config <<'EOF'

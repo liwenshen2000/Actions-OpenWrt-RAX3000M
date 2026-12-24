@@ -10,7 +10,7 @@
 # See /LICENSE for more information.
 #
 
-name: OpenWrt Builder 25.12
+name: OpenWrt Builder 24.10
 
 on:
   repository_dispatch:
@@ -23,7 +23,7 @@ on:
 
 env:
   REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-mtwifi
-  REPO_BRANCH: openwrt-25.12-flowoffload-mtwifi
+  REPO_BRANCH: openwrt-24.10-6.6
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
   TZ: Asia/Shanghai
@@ -129,7 +129,7 @@ jobs:
       id: tag
       if: steps.compile.outputs.status == 'success' && !cancelled()
       run: |
-        echo "release_tag=v25.12-$(date +%Y%m%dT%H%M%S)" >> $GITHUB_OUTPUT
+        echo "release_tag=v24.10-$(date +%Y%m%dT%H%M%S)" >> $GITHUB_OUTPUT
 
     - name: Create Release
       uses: softprops/action-gh-release@master
@@ -138,7 +138,7 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag_name: ${{ steps.tag.outputs.release_tag }}
-        name: OpenWrt 25.12 Firmware ${{ steps.tag.outputs.release_tag }}
+        name: OpenWrt 24.10 Firmware ${{ steps.tag.outputs.release_tag }}
         body: |
           OpenWrt firmware built from ${{ env.REPO_URL }} (${{ env.REPO_BRANCH }})
           Target: mediatek/filogic, device: cmcc_rax3000m

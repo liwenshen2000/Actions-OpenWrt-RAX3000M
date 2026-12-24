@@ -93,7 +93,6 @@ CONFIG_MTK_AIR_MONITOR=y
 CONFIG_MTK_SPECTRUM_SUPPORT=y
 CONFIG_MTK_ICAP_SUPPORT=y
 CONFIG_MTK_TPC_SUPPORT=y
-CONFIG_MTK_MGMT_TXPWR_CTRL=y
 CONFIG_MTK_ANTENNA_CONTROL_SUPPORT=y
 CONFIG_MTK_SMART_CARRIER_SENSE_SUPPORT=y
 CONFIG_MTK_ACK_CTS_TIMEOUT_SUPPORT=y
@@ -119,14 +118,16 @@ CONFIG_MTK_CFG_SUPPORT_FALCON_SR=y
 CONFIG_MTK_CFG_SUPPORT_FALCON_TXCMD_DBG=y
 EOF
 
-# 2.1) 25.12 分支的 mt_wifi 源码(7.6.6.1)里没有定义 DCOC_IMAGE_SIZE /
-#      TXDPD_IMAGE1_SIZE / PRE_CAL_SIZE_ONE_CARD 等宏，但 config.in 里这几项
-#      默认是 y，一旦打开 eeprom.c、ee_flash.c、mt_testmode.c 必然编译失败，
-#      这里显式关掉（ATE 属于产测功能，关掉不影响正常路由）
+# 2.1) 25.12 分支的 mt_wifi 源码(7.6.6.1)和 config.in 默认值对不上：
+#      - ATE/PRE_CAL 默认 y，但源码里没有 DCOC_IMAGE_SIZE、PRE_CAL_SIZE_ONE_CARD
+#        这些宏，打开后 eeprom.c / ee_flash.c / mt_testmode.c 直接编译失败
+#      - MGMT_TXPWR_CTRL 打开后 ap_cfg.c 里 wtbl_update_pwr_offset 隐式声明报错
+#      这几项都按 vendor 的实际可编译状态显式关掉
 cat >> .config <<'EOF'
 # CONFIG_MTK_ATE_SUPPORT is not set
 # CONFIG_MTK_PRE_CAL_TRX_SET1_SUPPORT is not set
 # CONFIG_MTK_PRE_CAL_TRX_SET2_SUPPORT is not set
+# CONFIG_MTK_MGMT_TXPWR_CTRL is not set
 EOF
 
 # 3) 设备默认配置不含 LuCI，补齐管理界面
@@ -142,9 +143,9 @@ make defconfig
 # 4) 关键项校验，避免把错误配置带进一小时后的编译
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
-if grep -qE '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT)=y' .config; then
-	echo "broken ate/pre-cal options still enabled (7.6.6.1 source lacks required macros):"
-	grep -E '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT)=y' .config
+if grep -qE '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT|MGMT_TXPWR_CTRL)=y' .config; then
+	echo "options known to break mt_wifi 7.6.6.1 build are still enabled:"
+	grep -E '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT|MGMT_TXPWR_CTRL)=y' .config
 	exit 1
 fi
 

@@ -18,7 +18,8 @@ CONFIG_TARGET_mediatek=y
 CONFIG_TARGET_mediatek_filogic=y
 CONFIG_TARGET_MULTI_PROFILE=y
 CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cmcc_rax3000m=y
-CONFIG_TARGET_DEVICE_PACKAGES_mediatek_filogic_DEVICE_cmcc_rax3000m=""
+# 设备默认带 mt76（kmod-mt7915e 等），与 mtwifi 冲突，这里按 "-包名" 语法剔除
+CONFIG_TARGET_DEVICE_PACKAGES_mediatek_filogic_DEVICE_cmcc_rax3000m="-kmod-mt7915e -kmod-mt7981-firmware -mt7981-wo-firmware"
 EOF
 
 make defconfig
@@ -132,6 +133,7 @@ make defconfig
 # 4) 关键项校验，避免把错误配置带进一小时后的编译
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
+if grep -q '^CONFIG_PACKAGE_kmod-mt7915e=y' .config; then echo "mt76 still enabled, conflicts with mtwifi"; exit 1; fi
 
 echo "--- resolved config ---"
 grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|ARCH_PACKAGES|DEVICE_mediatek)' .config

@@ -93,6 +93,7 @@ CONFIG_MTK_AIR_MONITOR=y
 CONFIG_MTK_SPECTRUM_SUPPORT=y
 CONFIG_MTK_ICAP_SUPPORT=y
 CONFIG_MTK_TPC_SUPPORT=y
+CONFIG_MTK_MGMT_TXPWR_CTRL=y
 CONFIG_MTK_ANTENNA_CONTROL_SUPPORT=y
 CONFIG_MTK_SMART_CARRIER_SENSE_SUPPORT=y
 CONFIG_MTK_ACK_CTS_TIMEOUT_SUPPORT=y
@@ -119,16 +120,23 @@ CONFIG_MTK_CFG_SUPPORT_FALCON_TXCMD_DBG=y
 EOF
 
 # 2.1) 25.12 分支的 mt_wifi 源码(7.6.6.1)和 config.in 默认值对不上：
-#      - ATE/PRE_CAL 默认 y，但源码里没有 DCOC_IMAGE_SIZE、PRE_CAL_SIZE_ONE_CARD
-#        这些宏，打开后 eeprom.c / ee_flash.c / mt_testmode.c 直接编译失败
-#      - MGMT_TXPWR_CTRL 打开后 ap_cfg.c 里 wtbl_update_pwr_offset 隐式声明报错
-#      这几项都按 vendor 的实际可编译状态显式关掉
+#      ATE/PRE_CAL 默认 y，但源码里没有 DCOC_IMAGE_SIZE、PRE_CAL_SIZE_ONE_CARD
+#      这些宏，打开后 eeprom.c / ee_flash.c / mt_testmode.c 直接编译失败，
+#      这里按能编过的状态显式关掉（ATE 只是产测功能）
 cat >> .config <<'EOF'
 # CONFIG_MTK_ATE_SUPPORT is not set
 # CONFIG_MTK_PRE_CAL_TRX_SET1_SUPPORT is not set
 # CONFIG_MTK_PRE_CAL_TRX_SET2_SUPPORT is not set
-# CONFIG_MTK_MGMT_TXPWR_CTRL is not set
 EOF
+
+# 2.2) 7.6.6.1 的 vendor 代码在 GCC 14 下会被 -Werror=implicit-function-declaration
+#      等默认严格项卡住（24.10 用的 GCC 13 只当 warning），例如 ap_cfg.c 里的
+#      wtbl_update_pwr_offset 只在 mt_fmac.h 中声明。这里把这类“老代码”告警降级，
+#      函数本身在 mac/mt_fmac.c 里有实现（MT7981 编译块带 -DMT_FMAC）
+MTK_AP_MAKE=package/mtk/drivers/mt_wifi/src/mt_wifi/os/linux/Makefile.mt_wifi_ap
+if [ -f "$MTK_AP_MAKE" ] && ! grep -q 'Wno-error=implicit-function-declaration' "$MTK_AP_MAKE"; then
+	printf '\nEXTRA_CFLAGS += -Wno-error=implicit-function-declaration -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=return-mismatch -Wno-error=declaration-missing-parameter-type\n' >> "$MTK_AP_MAKE"
+fi
 
 # 3) 设备默认配置不含 LuCI，补齐管理界面
 cat >> .config <<'EOF'
@@ -143,11 +151,12 @@ make defconfig
 # 4) 关键项校验，避免把错误配置带进一小时后的编译
 grep -q '^CONFIG_PACKAGE_kmod-mt_wifi=y' .config || { echo "kmod-mt_wifi not enabled"; exit 1; }
 grep -q '^CONFIG_MTK_CONNINFRA_APSOC_MT7981=y' .config || { echo "conninfra apsoc not enabled"; exit 1; }
-if grep -qE '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT|MGMT_TXPWR_CTRL)=y' .config; then
-	echo "options known to break mt_wifi 7.6.6.1 build are still enabled:"
-	grep -E '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT|MGMT_TXPWR_CTRL)=y' .config
+if grep -qE '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT)=y' .config; then
+	echo "broken ate/pre-cal options still enabled (7.6.6.1 source lacks required macros):"
+	grep -E '^CONFIG_MTK_(ATE_SUPPORT|PRE_CAL_TRX_SET[12]_SUPPORT)=y' .config
 	exit 1
 fi
+grep -q '^CONFIG_MTK_MGMT_TXPWR_CTRL=y' .config || { echo "MGMT_TXPWR_CTRL disabled, 011 patch needs its struct members"; exit 1; }
 
 # mt76 与 mtwifi 互斥：直接关闭 .config 里的 mt76/mt79xx 系列（kmod-mt7981-firmware 也在 mt76 包里）
 sed -i -E 's/^CONFIG_(PACKAGE_kmod-mt(76|79)[0-9a-zA-Z_-]*)=y$/# CONFIG_\1 is not set/' .config

@@ -28,6 +28,9 @@ env:
   DIY_P2_SH: diy-part2.sh
   TZ: Asia/Shanghai
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest

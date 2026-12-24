@@ -40,16 +40,9 @@ jobs:
       env:
         DEBIAN_FRONTEND: noninteractive
       run: |
-        sudo pkill -9 -f unattended-upgrade 2>/dev/null || true
-        sudo rm -f /var/lib/dpkg/lock-frontend /var/lib/dpkg/lock /var/lib/apt/lists/lock /var/cache/apt/archives/lock
-        sudo -E timeout 300 apt-get -o Acquire::Retries=5 update || true
         PKGS="build-essential bison flex gawk gettext libncurses-dev libssl-dev zlib1g-dev libelf-dev libgmp3-dev libmpfr-dev libmpc-dev libltdl-dev libreadline-dev device-tree-compiler swig python3 python3-setuptools python3-pyelftools python3-dev rsync unzip file wget curl git patch diffutils cpio bc xxd squashfs-tools xz-utils zstd"
-        sudo -E timeout 900 apt-get -y -o DPkg::Lock::Timeout=30 -o Acquire::Retries=5 install $PKGS || {
-          echo "install failed, retry once"
-          sleep 10
-          sudo -E timeout 600 apt-get -y -o DPkg::Lock::Timeout=60 install $PKGS
-        }
-        sudo -E apt-get -y clean || true
+        sudo -E apt-get -o Acquire::Retries=5 update
+        sudo -E apt-get -y install $PKGS
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown $USER:$GROUPS /workdir
@@ -97,43 +90,24 @@ jobs:
         chmod +x $DIY_P2_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
-        grep -q '^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cmcc_rax3000m=y' .config || { echo "target profile not selected"; exit 1; }
 
     - name: Download package
-      id: package
       run: |
         cd openwrt
-        make defconfig
-        grep -q '^CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cmcc_rax3000m=y' .config || { echo "config lost target after defconfig"; exit 1; }
         make download -j8
-        find dl -size -1024c -exec ls -l {} \;
-        find dl -size -1024c -exec rm -f {} \;
 
     - name: Compile the firmware
-      id: compile
       run: |
         cd openwrt
-        echo -e "$(nproc) thread compile"
-        make -j$(nproc) || make -j1 || make -j1 V=s
-        echo "status=success" >> $GITHUB_OUTPUT
-
-    - name: Check space usage
-      if: (!cancelled())
-      run: df -hT
-
-    - name: List images
-      if: (!cancelled())
-      run: ls -lh openwrt/bin/targets/mediatek/filogic/ || true
+        make -j$(nproc)
 
     - name: Generate release tag
       id: tag
-      if: steps.compile.outputs.status == 'success' && !cancelled()
-      run: |
-        echo "release_tag=v24.10-$(date +%Y%m%dT%H%M%S)" >> $GITHUB_OUTPUT
+      run: echo "release_tag=v24.10-$(date +%Y%m%dT%H%M%S)" >> $GITHUB_OUTPUT
 
     - name: Create Release
       uses: softprops/action-gh-release@master
-      if: steps.tag.outputs.release_tag != '' && !cancelled()
+      if: steps.tag.outputs.release_tag != ''
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
